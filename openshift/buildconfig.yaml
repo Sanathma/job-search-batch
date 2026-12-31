@@ -1,0 +1,28 @@
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: dallas-lead-job-search
+  labels:
+    app: dallas-lead-job-search
+spec:
+  source:
+    type: Git
+    git:
+      uri: <your-git-repo-url>
+      ref: main
+    contextDir: /
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Dockerfile
+  output:
+    to:
+      kind: ImageStreamTag
+      name: dallas-lead-job-search:latest
+  triggers:
+    - type: ConfigChange
+    - type: ImageChange
+  resources:
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"

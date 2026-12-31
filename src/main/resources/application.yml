@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: dallas-lead-job-search
+
+  datasource:
+    url: jdbc:h2:file:./data/job-search-db;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  batch:
+    jdbc:
+      initialize-schema: always
+    job:
+      enabled: false
+
+  ai:
+    ollama:
+      base-url: http://localhost:11434   # Ollama server URL
+      chat:
+        model: llama3.2:1b
+        options:
+          num-ctx: 8192
+          num-gpu: 0                    # CPU only: the model does not fit in a 4 GB GPU here
+          use-mmap: true
+          format: json
+          temperature: 0.2              # Lower = more deterministic/accurate code
+          num-predict: 4096             # Max tokens for generated test
+          top-p: 0.9
+          repeat-penalty: 1.1
+
+server:
+  port: 8080
+
+job-search:
+  query: "\"Lead Software Engineer\" \"Dallas, TX\""
+  schedule: "0 0 8 * * *"
+  max-results: 20
+  candidate-multiplier: 6
+  popular-employers: "JPMorgan Chase, JPMorganChase, Wells Fargo, Citi, Capital One, Bank of America, Amazon, Microsoft, Google, IBM, AT&T, State Farm, Charles Schwab, Dell, GM Financial"
+
+logging:
+  level:
+    org.springframework.ai: DEBUG
+    com.jobsearch: DEBUG

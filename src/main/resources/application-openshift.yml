@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: dallas-lead-job-search
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/job_search}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}
+    username: ${SPRING_DATASOURCE_USERNAME:job_search}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+
+  batch:
+    jdbc:
+      initialize-schema: always
+    job:
+      enabled: false
+
+  ai:
+    ollama:
+      base-url: ${SPRING_AI_OLLAMA_BASE_URL:http://ollama-service:11434}
+      chat:
+        model: llama3.2:1b
+        options:
+          num-ctx: 8192
+          num-gpu: 0
+          use-mmap: true
+          format: json
+          temperature: 0.2
+          num-predict: 4096
+          top-p: 0.9
+          repeat-penalty: 1.1
+
+server:
+  port: 8080
+  compression:
+    enabled: true
+
+job-search:
+  query: "\"Lead Software Engineer\" \"Dallas, TX\""
+  schedule: "0 0 8 * * *"
+  max-results: 20
+  candidate-multiplier: 6
+  popular-employers: "JPMorgan Chase, JPMorganChase, Wells Fargo, Citi, Capital One, Bank of America, Amazon, Microsoft, Google, IBM, AT&T, State Farm, Charles Schwab, Dell, GM Financial"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    org.springframework.ai: INFO
+    com.jobsearch: INFO
+    org.springframework.web: INFO

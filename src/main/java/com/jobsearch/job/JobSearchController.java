@@ -1,0 +1,50 @@
+package com.jobsearch.job;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.batch.core.JobExecution;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/jobs")
+class JobSearchController {
+    private final JobSearchService searchService;
+    private final JobSearchScheduler scheduler;
+
+    @PostMapping("/run")
+    public ResponseEntity<JobRunResponse> run(
+            @RequestBody(required = false) JobSearchRequest request,
+            @RequestParam(name = "searchQuery", required = false) String searchQueryParam,
+            @RequestParam(name = "maxResults", required = false) Integer maxResultsParam) {
+        String searchQuery = request != null && request.searchQuery() != null
+                ? request.searchQuery()
+                : searchQueryParam;
+        int maxResults = request != null && request.maxResults() != null
+                ? request.maxResults()
+                : maxResultsParam == null ? 20 : maxResultsParam;
+        JobExecution execution = scheduler.runNow(searchQuery, maxResults);
+        return ResponseEntity.accepted().body(new JobRunResponse(
+                execution.getJobInstance().getId(),
+                execution.getId(),
+                execution.getStatus().name(),
+                "Job search triggered for: " + (searchQuery == null || searchQuery.isBlank()
+                        ? "Lead Software Engineer" : searchQuery.trim())));
+    }
+
+    public record JobSearchRequest(String searchQuery, Integer maxResults) {}
+
+    public record JobRunResponse(Long jobInstanceId, Long executionId,
+                                 String status, String message) {}
+
+    @GetMapping
+    public List<JobListing> getListings(
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return searchService.getByDate(date == null ? LocalDate.now() : date);
+    }
+}

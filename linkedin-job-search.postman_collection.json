@@ -1,0 +1,149 @@
+{
+  "info": {
+    "name": "Dallas Lead Job Search API",
+    "description": "Application endpoints and LinkedIn guest search requests for the Dallas Lead Software Engineer job batch.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Spring Job Search Application",
+      "item": [
+        {
+          "name": "Run Job Search Batch",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{appUrl}}/api/v1/jobs/run",
+              "host": ["{{appUrl}}"],
+              "path": ["api", "v1", "jobs", "run"]
+            },
+            "description": "Triggers the Spring Batch job synchronously and returns the batch execution status."
+          }
+        },
+        {
+          "name": "Get Saved Listings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{appUrl}}/api/v1/jobs",
+              "host": ["{{appUrl}}"],
+              "path": ["api", "v1", "jobs"]
+            },
+            "description": "Returns listings saved for the current date."
+          }
+        },
+        {
+          "name": "Get Listings by Date",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{appUrl}}/api/v1/jobs?date={{searchDate}}",
+              "host": ["{{appUrl}}"],
+              "path": ["api", "v1", "jobs"],
+              "query": [
+                { "key": "date", "value": "{{searchDate}}" }
+              ]
+            },
+            "description": "Returns listings saved for an ISO date, for example 2026-12-02."
+          }
+        },
+        {
+          "name": "Open H2 Console",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{appUrl}}/h2-console",
+              "host": ["{{appUrl}}"],
+              "path": ["h2-console"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "LinkedIn Guest Job Search",
+      "item": [
+    {
+      "name": "Search Lead Software Engineer Jobs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "User-Agent",
+            "value": "Mozilla/5.0",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "text/html,application/xhtml+xml",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords={{keywords}}&location={{location}}&start={{start}}",
+          "protocol": "https",
+          "host": ["www", "linkedin", "com"],
+          "path": ["jobs-guest", "jobs", "api", "seeMoreJobPostings", "search"],
+          "query": [
+            { "key": "keywords", "value": "{{keywords}}" },
+            { "key": "location", "value": "{{location}}" },
+            { "key": "start", "value": "{{start}}" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Search Dallas Page 1",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "User-Agent", "value": "Mozilla/5.0", "type": "text" }
+        ],
+        "url": {
+          "raw": "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=Lead%20Software%20Engineer&location=Dallas%2C%20Texas&start=0",
+          "protocol": "https",
+          "host": ["www", "linkedin", "com"],
+          "path": ["jobs-guest", "jobs", "api", "seeMoreJobPostings", "search"],
+          "query": [
+            { "key": "keywords", "value": "Lead Software Engineer" },
+            { "key": "location", "value": "Dallas, Texas" },
+            { "key": "start", "value": "0" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Search Dallas Page 2",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "User-Agent", "value": "Mozilla/5.0", "type": "text" }
+        ],
+        "url": {
+          "raw": "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=Lead%20Software%20Engineer&location=Dallas%2C%20Texas&start=10",
+          "protocol": "https",
+          "host": ["www", "linkedin", "com"],
+          "path": ["jobs-guest", "jobs", "api", "seeMoreJobPostings", "search"],
+          "query": [
+            { "key": "keywords", "value": "Lead Software Engineer" },
+            { "key": "location", "value": "Dallas, Texas" },
+            { "key": "start", "value": "10" }
+          ]
+        }
+      }
+    }
+      ]
+    }
+  ],
+  "variable": [
+    { "key": "appUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "searchDate", "value": "2026-12-02", "type": "string" },
+    { "key": "keywords", "value": "Lead Software Engineer", "type": "string" },
+    { "key": "location", "value": "Dallas, Texas", "type": "string" },
+    { "key": "start", "value": "0", "type": "string" }
+  ]
+}

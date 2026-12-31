@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dallas-lead-job-search
+  labels:
+    app: dallas-lead-job-search
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dallas-lead-job-search
+  template:
+    metadata:
+      labels:
+        app: dallas-lead-job-search
+    spec:
+      containers:
+        - name: app
+          image: image-registry.openshift-image-registry.svc:5000/<project-name>/dallas-lead-job-search:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: job-search-config
+                  key: datasource-url
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: job-search-secret
+                  key: datasource-username
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: job-search-secret
+                  key: datasource-password
+            - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+              value: org.postgresql.Driver
+            - name: SPRING_AI_OLLAMA_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: job-search-config
+                  key: ollama-base-url
+          resources:
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10

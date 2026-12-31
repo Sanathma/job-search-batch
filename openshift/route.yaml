@@ -1,0 +1,15 @@
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: dallas-lead-job-search
+  labels:
+    app: dallas-lead-job-search
+spec:
+  to:
+    kind: Service
+    name: dallas-lead-job-search
+  port:
+    targetPort: 8080
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

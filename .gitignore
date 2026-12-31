@@ -1,0 +1,11 @@
+.gradle/
+build/
+data/
+.idea/
+*.iml
+out/
+*.log
+.env
+ui/node_modules/
+ui/dist/
+ui/.angular/
