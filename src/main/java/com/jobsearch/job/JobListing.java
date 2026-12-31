@@ -12,7 +12,10 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 @Entity
-@Table(name = "job_listings", indexes = @Index(name = "idx_listing_date", columnList = "searchDate"))
+@Table(name = "job_listings", indexes = {
+        @Index(name = "idx_listing_date", columnList = "searchDate"),
+        @Index(name = "idx_listing_execution", columnList = "executionId")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -23,6 +26,8 @@ public class JobListing {
 
     @Column(nullable = false)
     private LocalDate searchDate;
+
+    private Long executionId;
 
     @Column(nullable = false)
     private String title;

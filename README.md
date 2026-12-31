@@ -18,10 +18,18 @@ and "Candidate Requirements"; locally extracted details are used if summarizatio
 
 ```text
 POST /api/v1/jobs/run
+GET  /api/v1/jobs/runs/{executionId}
 GET  /api/v1/jobs
 GET  /api/v1/jobs?date=2026-12-02
 GET  /h2-console
 ```
+
+`POST /api/v1/jobs/run` returns an execution ID without waiting for the search.
+Poll the run endpoint for its Spring Batch status and the listings committed so far.
+`COMPLETED`, `FAILED`, `STOPPED`, `ABANDONED`, and `UNKNOWN` are terminal statuses;
+failed runs can include partial results. The date endpoint returns the most recently
+updated run with listings for that date (or legacy listings if no run ID is present).
+Searches are queued and processed one at a time; each run keeps its own listings.
 
 The scheduled batch runs at `08:00` according to `job-search.schedule`.
 

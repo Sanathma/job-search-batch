@@ -1,12 +1,35 @@
 package com.jobsearch.job;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class JobSearchServiceTest {
+
+    @Test
+    void dateResultsDoNotMixSearchRuns() {
+        JobListingRepository repository = mock(JobListingRepository.class);
+        JobSearchService service = new JobSearchService(mock(ChatClient.class), repository,
+                mock(JobListingWriter.class), new ObjectMapper());
+        LocalDate date = LocalDate.now();
+        JobListing recent = new JobListing(date, "Recent", "https://example.com/1", Map.of());
+        recent.setExecutionId(2L);
+        when(repository.findFirstBySearchDateOrderByCreatedAtDescIdDesc(date))
+                .thenReturn(Optional.of(recent));
+        when(repository.findByExecutionIdOrderByCreatedAtDesc(2L)).thenReturn(List.of(recent));
+
+        assertEquals(List.of(recent), service.getByDate(date));
+    }
 
     @Test
     void extractsRequirementsFromAlternateHeadings() {

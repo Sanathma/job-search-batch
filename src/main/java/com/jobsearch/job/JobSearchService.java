@@ -22,6 +22,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Comparator;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 @Slf4j
 @Service
@@ -29,6 +32,7 @@ import java.util.Comparator;
 public class JobSearchService {
     private final ChatClient chatClient;
     private final JobListingRepository repository;
+    private final JobListingWriter listingWriter;
     private final ObjectMapper objectMapper;
 
     @Value("${job-search.query}")
@@ -60,18 +64,26 @@ public class JobSearchService {
         String effectiveQuery = searchQuery == null || searchQuery.isBlank() ? query : searchQuery.trim();
         LocalDate today = LocalDate.now();
         List<JobListing> existing = repository.findBySearchDateOrderByCreatedAtDesc(today);
-        if (force) {
-            repository.deleteAll();
-        } else if (!existing.isEmpty()) {
+        if (!force && !existing.isEmpty()) {
             log.info("Listings for {} already exist; skipping duplicate run", today);
             return existing;
         }
 
+        return searchAndSaveForExecution(effectiveQuery, effectiveMaxResults, null);
+    }
+
+    public List<JobListing> searchAndSaveForExecution(String searchQuery, int requestedMaxResults,
+                                                       Long executionId) {
+        int effectiveMaxResults = Math.max(10, Math.min(50, requestedMaxResults));
+        String effectiveQuery = searchQuery == null || searchQuery.isBlank() ? query : searchQuery.trim();
+        LocalDate today = LocalDate.now();
         List<JobListing> saved = new ArrayList<>();
         for (SearchResult result : searchLiveListings(effectiveQuery, effectiveMaxResults)) {
             Map<String, Object> summary = summarizeWithFallback(result);
             if (summary != null && !summary.isEmpty()) {
-                saved.add(repository.save(new JobListing(today, result.title(), result.url(), summary)));
+                JobListing listing = new JobListing(today, result.title(), result.url(), summary);
+                listing.setExecutionId(executionId);
+                saved.add(listingWriter.save(listing));
             }
         }
         log.info("Saved {} listings for '{}' on {}", saved.size(), effectiveQuery, today);
@@ -79,7 +91,15 @@ public class JobSearchService {
     }
 
     public List<JobListing> getByDate(LocalDate date) {
-        return repository.findBySearchDateOrderByCreatedAtDesc(date);
+        return repository.findFirstBySearchDateOrderByCreatedAtDescIdDesc(date)
+                .map(latest -> latest.getExecutionId() == null
+                        ? repository.findBySearchDateAndExecutionIdIsNullOrderByCreatedAtDesc(date)
+                        : repository.findByExecutionIdOrderByCreatedAtDesc(latest.getExecutionId()))
+                .orElseGet(List::of);
+    }
+
+    public List<JobListing> getByExecutionId(Long executionId) {
+        return repository.findByExecutionIdOrderByCreatedAtDesc(executionId);
     }
 
     private List<SearchResult> searchLiveListings(String searchQuery) {
@@ -89,6 +109,8 @@ public class JobSearchService {
     private List<SearchResult> searchLiveListings(String searchQuery, int effectiveMaxResults) {
         int candidatePoolSize = effectiveMaxResults * Math.max(3, candidateMultiplier);
         List<SearchResult> results = new ArrayList<>();
+        List<Future<SearchResult>> details = new ArrayList<>();
+        ExecutorService detailExecutor = Executors.newFixedThreadPool(4);
         try {
             HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofSeconds(20))
@@ -106,6 +128,7 @@ public class JobSearchService {
                         .GET().build();
                 HttpResponse<String> response = client.send(request,
                         HttpResponse.BodyHandlers.ofString());
+                requireSuccessfulResponse(response);
 
                 String html = response.body();
                 Pattern cardPattern = Pattern.compile("<li>\\s*<div class=\"base-card[^>]*>(.*?)</li>", Pattern.DOTALL);
@@ -131,9 +154,10 @@ public class JobSearchService {
                     if (!title.isBlank() && roleMatch && dallasMatch
                             && finalUrl.startsWith("https://www.linkedin.com/jobs/view/")
                             && !duplicate) {
-                        String description = fetchListingDescription(client, url,
-                                "Employer: " + employer + " | Location: " + location);
-                        results.add(new SearchResult(title, url, description));
+                        String cardDetails = "Employer: " + employer + " | Location: " + location;
+                        results.add(new SearchResult(title, finalUrl, cardDetails));
+                        details.add(detailExecutor.submit(() -> new SearchResult(title, finalUrl,
+                                fetchListingDescription(client, finalUrl, cardDetails))));
                     }
                 }
             }
@@ -153,6 +177,7 @@ public class JobSearchService {
                             .GET().build();
                     HttpResponse<String> priorityResponse = client.send(priorityRequest,
                             HttpResponse.BodyHandlers.ofString());
+                    requireSuccessfulResponse(priorityResponse);
 
                     Matcher cards = Pattern.compile("<li>\\s*<div class=\"base-card[^>]*>(.*?)</li>", Pattern.DOTALL)
                             .matcher(priorityResponse.body());
@@ -167,16 +192,25 @@ public class JobSearchService {
                         boolean duplicate = results.stream().anyMatch(existing -> existing.url().equals(url));
                         if (!title.isBlank() && (searchable.contains("dallas") || searchable.contains("texas") || searchable.contains("tx"))
                                 && url.startsWith("https://www.linkedin.com/jobs/view/") && !duplicate) {
-                            String description = fetchListingDescription(client, url,
-                                    "Employer: " + cardEmployer + " | Location: " + location);
-                            results.add(new SearchResult(title, url, description));
+                            String cardDetails = "Employer: " + cardEmployer + " | Location: " + location;
+                            results.add(new SearchResult(title, url, cardDetails));
+                            details.add(detailExecutor.submit(() -> new SearchResult(title, url,
+                                    fetchListingDescription(client, url, cardDetails))));
                         }
                         if (results.size() >= candidatePoolSize * 2) break;
                     }
                 }
             }
+            for (int i = 0; i < details.size(); i++) {
+                results.set(i, details.get(i).get());
+            }
         } catch (Exception ex) {
-            log.error("Live job listing search failed", ex);
+            if (ex instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new IllegalStateException("Live job listing search failed", ex);
+        } finally {
+            detailExecutor.shutdownNow();
         }
 
         results.sort(Comparator
@@ -187,6 +221,12 @@ public class JobSearchService {
 
         log.info("Employer-priority ranking selected {} of {} candidates", ranked.size(), results.size());
         return new ArrayList<>(ranked);
+    }
+
+    private static void requireSuccessfulResponse(HttpResponse<?> response) {
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IllegalStateException("LinkedIn search returned HTTP " + response.statusCode());
+        }
     }
 
     private List<SearchResult> rankDiverseResults(List<SearchResult> candidates, int resultLimit) {
@@ -278,6 +318,7 @@ public class JobSearchService {
                     .GET().build();
             HttpResponse<String> response = client.send(request,
                     HttpResponse.BodyHandlers.ofString());
+            requireSuccessfulResponse(response);
 
             Matcher ldJsonMatcher = Pattern.compile(
                     "<script[^>]*type=\"application/ld\\+json\"[^>]*>(.*?)</script>",
@@ -318,6 +359,9 @@ public class JobSearchService {
                 }
             }
         } catch (Exception ex) {
+            if (ex instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             log.warn("Could not fetch LinkedIn detail for {}", url, ex);
         }
         return cardDetails;

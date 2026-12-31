@@ -18,7 +18,20 @@
               "host": ["{{appUrl}}"],
               "path": ["api", "v1", "jobs", "run"]
             },
-            "description": "Triggers the Spring Batch job synchronously and returns the batch execution status."
+            "description": "Queues the search and returns its execution ID. Poll the run status endpoint for progress."
+          }
+        },
+        {
+          "name": "Get Search Progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{appUrl}}/api/v1/jobs/runs/{{executionId}}",
+              "host": ["{{appUrl}}"],
+              "path": ["api", "v1", "jobs", "runs", "{{executionId}}"]
+            },
+            "description": "Returns the run status and listings committed so far."
           }
         },
         {
@@ -31,7 +44,7 @@
               "host": ["{{appUrl}}"],
               "path": ["api", "v1", "jobs"]
             },
-            "description": "Returns listings saved for the current date."
+            "description": "Returns listings from the most recently updated run with results today."
           }
         },
         {
@@ -47,7 +60,7 @@
                 { "key": "date", "value": "{{searchDate}}" }
               ]
             },
-            "description": "Returns listings saved for an ISO date, for example 2026-12-02."
+            "description": "Returns listings from the most recently updated run with results on an ISO date."
           }
         },
         {
@@ -141,6 +154,7 @@
   ],
   "variable": [
     { "key": "appUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "executionId", "value": "1", "type": "string" },
     { "key": "searchDate", "value": "2026-12-02", "type": "string" },
     { "key": "keywords", "value": "Lead Software Engineer", "type": "string" },
     { "key": "location", "value": "Dallas, Texas", "type": "string" },

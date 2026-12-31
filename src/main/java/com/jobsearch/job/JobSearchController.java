@@ -2,9 +2,12 @@ package com.jobsearch.job;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.batch.core.JobExecution;
+import org.springframework.batch.core.explore.JobExplorer;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -15,6 +18,7 @@ import java.util.List;
 class JobSearchController {
     private final JobSearchService searchService;
     private final JobSearchScheduler scheduler;
+    private final JobExplorer jobExplorer;
 
     @PostMapping("/run")
     public ResponseEntity<JobRunResponse> run(
@@ -40,6 +44,18 @@ class JobSearchController {
 
     public record JobRunResponse(Long jobInstanceId, Long executionId,
                                  String status, String message) {}
+
+    public record JobRunStatus(Long executionId, String status, List<JobListing> listings) {}
+
+    @GetMapping("/runs/{executionId}")
+    public JobRunStatus getRun(@PathVariable Long executionId) {
+        JobExecution execution = jobExplorer.getJobExecution(executionId);
+        if (execution == null || !"jobSearchJob".equals(execution.getJobInstance().getJobName())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Search run not found");
+        }
+        return new JobRunStatus(executionId, execution.getStatus().name(),
+                searchService.getByExecutionId(executionId));
+    }
 
     @GetMapping
     public List<JobListing> getListings(

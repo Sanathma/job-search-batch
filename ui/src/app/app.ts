@@ -1,7 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { exhaustMap, Subject, takeUntil, takeWhile, timer } from 'rxjs';
 
 interface JobSummary {
   role?: string;
@@ -24,6 +26,16 @@ interface JobListing {
   createdAt: string;
 }
 
+interface JobRunResponse {
+  executionId: number;
+}
+
+interface JobRunStatus {
+  executionId: number;
+  status: string;
+  listings: JobListing[];
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -33,6 +45,8 @@ interface JobListing {
 })
 export class App {
   private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly searchStarted = new Subject<void>();
 
   readonly jobs = signal<JobListing[]>([]);
   readonly search = signal('');
@@ -77,10 +91,15 @@ export class App {
   loadJobs(): void {
     this.loading.set(true);
     this.error.set('');
-    this.http.get<JobListing[]>('/api/v1/jobs').subscribe({
+    this.http.get<JobListing[]>('/api/v1/jobs').pipe(
+      takeUntil(this.searchStarted),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
       next: jobs => {
-        this.jobs.set(jobs);
-        this.lastUpdated.set(new Date());
+        if (!this.running()) {
+          this.jobs.set(jobs);
+          this.lastUpdated.set(new Date());
+        }
         this.loading.set(false);
       },
       error: () => {
@@ -99,20 +118,45 @@ export class App {
     }
 
     this.running.set(true);
+    this.searchStarted.next();
+    this.loading.set(false);
     this.error.set('');
-    this.http.post('/api/v1/jobs/run', {
+    this.http.post<JobRunResponse>('/api/v1/jobs/run', {
       searchQuery,
       maxResults: this.maxResults()
-    }).subscribe({
-      next: () => {
-        window.setTimeout(() => {
-          this.loadJobs();
-          this.running.set(false);
-        }, 1200);
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: run => {
+        this.jobs.set([]);
+        this.selectedJob.set(null);
+        this.watchRun(run.executionId);
       },
       error: () => {
         this.error.set('The job search could not be started.');
         this.running.set(false);
+      }
+    });
+  }
+
+  private watchRun(executionId: number): void {
+    const finished = ['COMPLETED', 'FAILED', 'STOPPED', 'ABANDONED', 'UNKNOWN'];
+    timer(0, 2000).pipe(
+      exhaustMap(() => this.http.get<JobRunStatus>(`/api/v1/jobs/runs/${executionId}`)),
+      takeWhile(run => !finished.includes(run.status), true),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: run => {
+        this.jobs.set(run.listings);
+        this.lastUpdated.set(new Date());
+        if (finished.includes(run.status)) {
+          this.running.set(false);
+          if (run.status !== 'COMPLETED') {
+            this.error.set('The search did not complete. Partial results are shown.');
+          }
+        }
+      },
+      error: () => {
+        this.running.set(false);
+        this.error.set('Could not retrieve search progress. Partial results are shown.');
       }
     });
   }
@@ -125,6 +169,10 @@ export class App {
 
   isPopularEmployer(job: JobListing): boolean {
     return this.employerPriority(job) > 0;
+  }
+
+  trackJob(_index: number, job: JobListing): number {
+    return job.id;
   }
 
   getSummary(job: JobListing): JobSummary {

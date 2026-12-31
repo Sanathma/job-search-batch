@@ -1,6 +1,5 @@
 package com.jobsearch.job;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.Job;
 import org.springframework.batch.core.JobExecution;
@@ -8,14 +7,21 @@ import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import java.util.UUID;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class JobSearchScheduler {
     private final JobLauncher jobLauncher;
     private final Job jobSearchJob;
+
+    public JobSearchScheduler(@Qualifier("jobSearchLauncher") JobLauncher jobLauncher,
+                              Job jobSearchJob) {
+        this.jobLauncher = jobLauncher;
+        this.jobSearchJob = jobSearchJob;
+    }
 
     @Value("${job-search.query}")
     private String defaultSearchQuery;
@@ -38,7 +44,7 @@ public class JobSearchScheduler {
             String effectiveQuery = searchQuery == null || searchQuery.isBlank()
                     ? defaultSearchQuery : searchQuery.trim();
             return jobLauncher.run(jobSearchJob, new JobParametersBuilder()
-                    .addLong("runId", System.currentTimeMillis())
+                    .addString("runId", UUID.randomUUID().toString())
                     .addString("searchQuery", effectiveQuery)
                     .addLong("maxResults", (long) Math.max(10, Math.min(50, maxResults)))
                     .toJobParameters());
