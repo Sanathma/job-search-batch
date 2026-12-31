@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -22,9 +23,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Comparator;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 @Slf4j
 @Service
@@ -34,6 +32,9 @@ public class JobSearchService {
     private final JobListingRepository repository;
     private final JobListingWriter listingWriter;
     private final ObjectMapper objectMapper;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(20))
+            .build();
 
     @Value("${job-search.query}")
     private String query;
@@ -78,7 +79,18 @@ public class JobSearchService {
         String effectiveQuery = searchQuery == null || searchQuery.isBlank() ? query : searchQuery.trim();
         LocalDate today = LocalDate.now();
         List<JobListing> saved = new ArrayList<>();
-        for (SearchResult result : searchLiveListings(effectiveQuery, effectiveMaxResults)) {
+        boolean fetchDetails = true;
+        for (SearchResult candidate : searchLiveListings(effectiveQuery, effectiveMaxResults)) {
+            SearchResult result = candidate;
+            if (fetchDetails) {
+                try {
+                    result = new SearchResult(candidate.title(), candidate.url(),
+                            fetchListingDescription(candidate.url(), candidate.description()));
+                } catch (LinkedInRateLimitException ex) {
+                    log.warn("LinkedIn rate limit reached; saving remaining listings without full details");
+                    fetchDetails = false;
+                }
+            }
             Map<String, Object> summary = summarizeWithFallback(result);
             if (summary != null && !summary.isEmpty()) {
                 JobListing listing = new JobListing(today, result.title(), result.url(), summary);
@@ -109,28 +121,14 @@ public class JobSearchService {
     private List<SearchResult> searchLiveListings(String searchQuery, int effectiveMaxResults) {
         int candidatePoolSize = effectiveMaxResults * Math.max(3, candidateMultiplier);
         List<SearchResult> results = new ArrayList<>();
-        List<Future<SearchResult>> details = new ArrayList<>();
-        ExecutorService detailExecutor = Executors.newFixedThreadPool(4);
         try {
-            HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(20))
-                    .build();
-
             for (int start = 0; start <= 100 && results.size() < candidatePoolSize; start += 10) {
                 String feedUrl = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?"
                         + "keywords=" + URLEncoder.encode(searchQuery, StandardCharsets.UTF_8)
                         + "&location=" + URLEncoder.encode("Dallas, Texas", StandardCharsets.UTF_8)
                         + "&start=" + start;
 
-                HttpRequest request = HttpRequest.newBuilder(URI.create(feedUrl))
-                        .timeout(Duration.ofSeconds(30))
-                        .header("User-Agent", "Mozilla/5.0")
-                        .GET().build();
-                HttpResponse<String> response = client.send(request,
-                        HttpResponse.BodyHandlers.ofString());
-                requireSuccessfulResponse(response);
-
-                String html = response.body();
+                String html = fetchPage(feedUrl);
                 Pattern cardPattern = Pattern.compile("<li>\\s*<div class=\"base-card[^>]*>(.*?)</li>", Pattern.DOTALL);
                 Matcher cardMatcher = cardPattern.matcher(html);
 
@@ -156,8 +154,6 @@ public class JobSearchService {
                             && !duplicate) {
                         String cardDetails = "Employer: " + employer + " | Location: " + location;
                         results.add(new SearchResult(title, finalUrl, cardDetails));
-                        details.add(detailExecutor.submit(() -> new SearchResult(title, finalUrl,
-                                fetchListingDescription(client, finalUrl, cardDetails))));
                     }
                 }
             }
@@ -171,16 +167,8 @@ public class JobSearchService {
                             + "keywords=" + URLEncoder.encode(searchQuery + " " + priorityEmployer, StandardCharsets.UTF_8)
                             + "&location=" + URLEncoder.encode("Dallas, Texas", StandardCharsets.UTF_8)
                             + "&start=0";
-                    HttpRequest priorityRequest = HttpRequest.newBuilder(URI.create(priorityUrl))
-                            .timeout(Duration.ofSeconds(30))
-                            .header("User-Agent", "Mozilla/5.0")
-                            .GET().build();
-                    HttpResponse<String> priorityResponse = client.send(priorityRequest,
-                            HttpResponse.BodyHandlers.ofString());
-                    requireSuccessfulResponse(priorityResponse);
-
                     Matcher cards = Pattern.compile("<li>\\s*<div class=\"base-card[^>]*>(.*?)</li>", Pattern.DOTALL)
-                            .matcher(priorityResponse.body());
+                            .matcher(fetchPage(priorityUrl));
                     while (cards.find()) {
                         String card = cards.group(1);
                         String url = htmlUnescape(extract(card,
@@ -194,23 +182,21 @@ public class JobSearchService {
                                 && url.startsWith("https://www.linkedin.com/jobs/view/") && !duplicate) {
                             String cardDetails = "Employer: " + cardEmployer + " | Location: " + location;
                             results.add(new SearchResult(title, url, cardDetails));
-                            details.add(detailExecutor.submit(() -> new SearchResult(title, url,
-                                    fetchListingDescription(client, url, cardDetails))));
                         }
                         if (results.size() >= candidatePoolSize * 2) break;
                     }
                 }
             }
-            for (int i = 0; i < details.size(); i++) {
-                results.set(i, details.get(i).get());
+        } catch (LinkedInRateLimitException ex) {
+            if (results.isEmpty()) {
+                throw ex;
             }
+            log.warn("LinkedIn rate limit reached; continuing with {} candidates already found", results.size());
         } catch (Exception ex) {
             if (ex instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
             throw new IllegalStateException("Live job listing search failed", ex);
-        } finally {
-            detailExecutor.shutdownNow();
         }
 
         results.sort(Comparator
@@ -223,10 +209,19 @@ public class JobSearchService {
         return new ArrayList<>(ranked);
     }
 
-    private static void requireSuccessfulResponse(HttpResponse<?> response) {
+    String fetchPage(String url) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(30))
+                .header("User-Agent", "Mozilla/5.0")
+                .GET().build();
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 429) {
+            throw new LinkedInRateLimitException();
+        }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw new IllegalStateException("LinkedIn search returned HTTP " + response.statusCode());
         }
+        return response.body();
     }
 
     private List<SearchResult> rankDiverseResults(List<SearchResult> candidates, int resultLimit) {
@@ -298,7 +293,7 @@ public class JobSearchService {
         return 0;
     }
 
-    private String fetchListingDescription(HttpClient client, String url, String cardDetails) {
+    private String fetchListingDescription(String url, String cardDetails) {
         Matcher idMatcher = Pattern.compile("/jobs/view/[^-]*-(\\d+)(?:\\?|$)")
                 .matcher(url);
         if (!idMatcher.find()) {
@@ -312,17 +307,11 @@ public class JobSearchService {
         try {
             String detailUrl = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/"
                     + idMatcher.group(1);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(detailUrl))
-                    .timeout(Duration.ofSeconds(30))
-                    .header("User-Agent", "Mozilla/5.0")
-                    .GET().build();
-            HttpResponse<String> response = client.send(request,
-                    HttpResponse.BodyHandlers.ofString());
-            requireSuccessfulResponse(response);
+            String html = fetchPage(detailUrl);
 
             Matcher ldJsonMatcher = Pattern.compile(
                     "<script[^>]*type=\"application/ld\\+json\"[^>]*>(.*?)</script>",
-                    Pattern.DOTALL | Pattern.CASE_INSENSITIVE).matcher(response.body());
+                    Pattern.DOTALL | Pattern.CASE_INSENSITIVE).matcher(html);
             if (ldJsonMatcher.find()) {
                 Map<String, Object> posting = objectMapper.readValue(
                         ldJsonMatcher.group(1).strip(),
@@ -351,13 +340,15 @@ public class JobSearchService {
 
             Matcher descriptionMatcher = Pattern.compile(
                     "<section class=\"show-more-less-html[^>]*>(.*?)</section>", Pattern.DOTALL)
-                    .matcher(response.body());
+                    .matcher(html);
             if (descriptionMatcher.find()) {
                 String description = stripHtml(descriptionMatcher.group(1));
                 if (!description.isBlank()) {
                     return cardDetails + "\nDescription: " + description;
                 }
             }
+        } catch (LinkedInRateLimitException ex) {
+            throw ex;
         } catch (Exception ex) {
             if (ex instanceof InterruptedException) {
                 Thread.currentThread().interrupt();

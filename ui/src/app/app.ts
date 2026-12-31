@@ -33,6 +33,7 @@ interface JobRunResponse {
 interface JobRunStatus {
   executionId: number;
   status: string;
+  message: string | null;
   listings: JobListing[];
 }
 
@@ -126,7 +127,6 @@ export class App {
       maxResults: this.maxResults()
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: run => {
-        this.jobs.set([]);
         this.selectedJob.set(null);
         this.watchRun(run.executionId);
       },
@@ -145,12 +145,17 @@ export class App {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: run => {
-        this.jobs.set(run.listings);
-        this.lastUpdated.set(new Date());
+        // Keep the previous results on screen until this run has something to show.
+        if (run.listings.length > 0 || run.status === 'COMPLETED') {
+          this.jobs.set(run.listings);
+          this.lastUpdated.set(new Date());
+        }
         if (finished.includes(run.status)) {
           this.running.set(false);
           if (run.status !== 'COMPLETED') {
-            this.error.set('The search did not complete. Partial results are shown.');
+            const shown = run.listings.length > 0 ? ' Partial results are shown.'
+              : this.jobs().length > 0 ? ' Your previous results are shown.' : '';
+            this.error.set((run.message || 'The search did not complete.') + shown);
           }
         }
       },
