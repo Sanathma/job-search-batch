@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -33,6 +33,7 @@ interface JobRunResponse {
 interface JobRunStatus {
   executionId: number;
   status: string;
+  message: string | null;
   listings: JobListing[];
 }
 
@@ -54,6 +55,7 @@ export class App {
   readonly loading = signal(false);
   readonly running = signal(false);
   readonly error = signal('');
+  readonly connected = signal(true);
   readonly lastUpdated = signal(new Date());
   readonly searchOption = signal('Lead Software Engineer');
   readonly customSearch = signal('');
@@ -69,7 +71,7 @@ export class App {
     const term = this.search().trim().toLowerCase();
     const list = !term ? this.jobs() : this.jobs().filter(job => {
       const summary = this.getSummary(job);
-      return [job.title, summary.employer, summary.location, summary.compensation]
+      return [job.title, this.employerName(job), summary.location, summary.compensation]
         .some(value => (value || '').toLowerCase().includes(term));
     });
 
@@ -81,10 +83,16 @@ export class App {
   });
 
   readonly employers = computed(() => new Set(
-    this.jobs().map(job => this.getSummary(job).employer).filter(Boolean)
+    this.jobs().map(job => this.employerName(job)).filter(Boolean)
   ).size);
 
+  readonly withPay = computed(() => this.jobs().filter(job => this.compensation(job)).length);
+
+  private readonly closeButton = viewChild<ElementRef<HTMLButtonElement>>('closeButton');
+  private openedFrom: HTMLElement | null = null;
+
   constructor() {
+    effect(() => this.closeButton()?.nativeElement.focus());
     this.loadJobs();
   }
 
@@ -96,6 +104,7 @@ export class App {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: jobs => {
+        this.connected.set(true);
         if (!this.running()) {
           this.jobs.set(jobs);
           this.lastUpdated.set(new Date());
@@ -103,6 +112,7 @@ export class App {
         this.loading.set(false);
       },
       error: () => {
+        this.connected.set(false);
         this.error.set('Could not reach the job search API.');
         this.loading.set(false);
       }
@@ -126,7 +136,7 @@ export class App {
       maxResults: this.maxResults()
     }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: run => {
-        this.jobs.set([]);
+        this.connected.set(true);
         this.selectedJob.set(null);
         this.watchRun(run.executionId);
       },
@@ -145,12 +155,17 @@ export class App {
       takeUntilDestroyed(this.destroyRef)
     ).subscribe({
       next: run => {
-        this.jobs.set(run.listings);
-        this.lastUpdated.set(new Date());
+        // Keep the previous results on screen until this run has something to show.
+        if (run.listings.length > 0 || run.status === 'COMPLETED') {
+          this.jobs.set(run.listings);
+          this.lastUpdated.set(new Date());
+        }
         if (finished.includes(run.status)) {
           this.running.set(false);
           if (run.status !== 'COMPLETED') {
-            this.error.set('The search did not complete. Partial results are shown.');
+            const shown = run.listings.length > 0 ? ' Partial results are shown.'
+              : this.jobs().length > 0 ? ' Your previous results are shown.' : '';
+            this.error.set((run.message || 'The search did not complete.') + shown);
           }
         }
       },
@@ -162,8 +177,10 @@ export class App {
   }
 
   employerPriority(job: JobListing): number {
-    const employer = (this.getSummary(job).employer || '').toLowerCase();
-    const index = this.popularEmployers.findIndex(name => employer.includes(name));
+    const employer = this.employerName(job).toLowerCase();
+    const index = this.popularEmployers.findIndex(name =>
+      // Match "Citi" as a whole word so that "Citizens" does not count.
+      name === 'citi' ? /\bciti\b/.test(employer) : employer.includes(name));
     return index >= 0 ? this.popularEmployers.length - index : 0;
   }
 
@@ -179,16 +196,33 @@ export class App {
     return typeof job.summary === 'object' && job.summary ? job.summary : {};
   }
 
+  /** Summaries sometimes run the location into the employer: "Acme | Location: Plano, TX". */
+  employerName(job: JobListing): string {
+    return (this.getSummary(job).employer || '').split(' | ')[0].trim();
+  }
+
+  /** Pay text, or '' when the summary holds a placeholder such as "Not stated" or "Salary". */
+  compensation(job: JobListing): string {
+    const pay = String(this.getSummary(job).compensation ?? '').trim();
+    return /\d/.test(pay) ? pay : '';
+  }
+
+  /** Stable avatar color for each employer. */
+  tone(job: JobListing): number {
+    return [...(this.employerName(job) || job.title)]
+      .reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
+  }
+
   selectJob(job: JobListing): void {
+    this.openedFrom = document.activeElement as HTMLElement | null;
     this.selectedJob.set(job);
   }
 
+  @HostListener('document:keydown.escape')
   closeDetails(): void {
+    if (!this.selectedJob()) return;
     this.selectedJob.set(null);
-  }
-
-  openListing(job: JobListing): void {
-    window.open(job.sourceUrl, '_blank', 'noopener,noreferrer');
+    this.openedFrom?.focus();
   }
 
   private normalizeItems(value: unknown): string[] {

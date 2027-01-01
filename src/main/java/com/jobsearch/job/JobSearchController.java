@@ -45,7 +45,8 @@ class JobSearchController {
     public record JobRunResponse(Long jobInstanceId, Long executionId,
                                  String status, String message) {}
 
-    public record JobRunStatus(Long executionId, String status, List<JobListing> listings) {}
+    public record JobRunStatus(Long executionId, String status, String message,
+                               List<JobListing> listings) {}
 
     @GetMapping("/runs/{executionId}")
     public JobRunStatus getRun(@PathVariable Long executionId) {
@@ -54,7 +55,17 @@ class JobSearchController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Search run not found");
         }
         return new JobRunStatus(executionId, execution.getStatus().name(),
-                searchService.getByExecutionId(executionId));
+                failureMessage(execution), searchService.getByExecutionId(executionId));
+    }
+
+    private static String failureMessage(JobExecution execution) {
+        if (!execution.getStatus().isUnsuccessful()) {
+            return null;
+        }
+        String details = execution.getExitStatus().getExitDescription();
+        return details.contains(LinkedInRateLimitException.class.getSimpleName())
+                ? "LinkedIn is temporarily limiting searches. Wait a while before trying again."
+                : "The search failed.";
     }
 
     @GetMapping

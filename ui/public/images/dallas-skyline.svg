@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 480" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d2340"/><stop offset=".45" stop-color="#1f4a78"/>
+      <stop offset=".78" stop-color="#d9825b"/><stop offset="1" stop-color="#f6c27a"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#ffe2a8" stop-opacity=".85"/><stop offset="1" stop-color="#ffb36b" stop-opacity="0"/></radialGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#36597f"/><stop offset="1" stop-color="#8a6a75"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16345a"/><stop offset="1" stop-color="#0c2039"/></linearGradient>
+    <pattern id="win" width="14" height="16" patternUnits="userSpaceOnUse"><rect x="3" y="4" width="4" height="6" fill="#ffd891" opacity=".5"/></pattern>
+    <pattern id="win2" width="22" height="26" patternUnits="userSpaceOnUse"><rect x="4" y="5" width="5" height="6" fill="#ffe6b5" opacity=".75"/><rect x="14" y="17" width="4" height="5" fill="#ffd891" opacity=".45"/></pattern>
+  </defs>
+  <rect width="1600" height="480" fill="url(#sky)"/>
+  <circle cx="1240" cy="380" r="300" fill="url(#glow)"/>
+  <g fill="#fff" opacity=".1"><rect x="960" y="96" width="210" height="7" rx="3.5"/><rect x="1010" y="112" width="250" height="6" rx="3"/><rect x="1390" y="70" width="150" height="7" rx="3.5"/><rect x="620" y="150" width="180" height="6" rx="3"/></g>
+  <g fill="url(#far)" opacity=".75">
+    <path d="M0 480V400h70v-30h60v40h50v-60h64v50h56v-26h70v46h60v-70h54v60h70v-90h60v70h56v-50h70v80h60V310h58v60h70v-40h60v60h70v-80h64v70h70v-50h60v70h80v-30h70v-40h54v60h90v80z"/>
+  </g>
+  <!-- cable-stayed arch bridge -->
+  <g fill="none" stroke="#f7ead7" stroke-linecap="round">
+    <path d="M1400 446Q1486 90 1572 446" stroke-width="7"/>
+    <path stroke-width="1.3" opacity=".65" d="M1421 372L1330 446M1432 338L1352 446M1446 306L1378 446M1462 282L1410 446M1478 270L1444 446M1494 270L1500 446M1510 282L1540 446M1526 306L1566 446M1540 338L1590 446"/>
+  </g>
+  <rect x="1300" y="444" width="300" height="7" fill="#0c2039"/>
+  <g fill="url(#near)">
+    <path id="b1" d="M560 480V330h64v150z"/>
+    <path d="M636 480V262h74v218z"/>
+    <path d="M722 480V236q18-40 36 0q18-40 36 0v244z"/>
+    <path d="M806 480V214l46-66 42 66v266z"/>
+    <path d="M906 480V120h12V96h12V76h44v20h12v24h12v360z"/>
+    <path d="M1010 480V178h82v302z"/>
+    <path d="M1104 480V300h62v180z"/>
+    <path d="M1236 480V318h58v162z"/>
+    <path d="M470 480V372h78v108zM380 480v-74h80v74z"/>
+  </g>
+  <g fill="url(#win)"><path d="M566 340h52v140h-52zM642 272h62v208h-62zM728 246h60v234h-60zM1016 190h70v290h-70zM476 382h66v98h-66z"/></g>
+  <g fill="url(#win2)"><path d="M914 130h76v350h-76zM1110 310h50v170h-50zM1242 328h46v152h-46zM386 414h68v66h-68z"/></g>
+  <path d="M806 214l46-66 42 66M852 148v332" fill="none" stroke="#7fb0d8" stroke-width="2" opacity=".55"/>
+  <path d="M906 480V120h12V96h12V76h44v20h12v24h12v360" fill="none" stroke="#5fe0ae" stroke-width="2.5" opacity=".85"/>
+  <g stroke="#7fa3c7" fill="none"><path stroke-width="3" d="M1051 178v-62M1022 178v-26M1080 178v-26"/><path stroke-width="1.5" opacity=".4" d="M1010 178l82 100-82 100M1092 178l-82 100 82 100"/></g>
+  <!-- observation tower -->
+  <g fill="#0c2039"><rect x="1193" y="240" width="7" height="240"/><rect x="1180" y="258" width="5" height="222"/><rect x="1208" y="258" width="5" height="222"/><rect x="1172" y="236" width="49" height="9" rx="3"/><circle cx="1196.500" cy="206" r="35"/></g>
+  <g fill="none" stroke="#8fb6da" stroke-width="1.200" opacity=".7"><circle cx="1196.500" cy="206" r="35"/><ellipse cx="1196.500" cy="206" rx="17" ry="35"/><path d="M1162 206h69M1167 188h59M1167 224h59M1196.500 171v70"/></g>
+  <g fill="#ffe6b5"><circle cx="1179" cy="188" r="2.200"/><circle cx="1196" cy="188" r="2.200"/><circle cx="1214" cy="188" r="2.200"/><circle cx="1170" cy="206" r="2.200"/><circle cx="1188" cy="206" r="2.200"/><circle cx="1206" cy="206" r="2.200"/><circle cx="1223" cy="206" r="2.200"/><circle cx="1179" cy="224" r="2.200"/><circle cx="1196" cy="224" r="2.200"/><circle cx="1214" cy="224" r="2.200"/></g>
+  <path d="M0 480v-26q90-22 190-8t210-6 230 6 250-4 240 4 250-2 230 6v30z" fill="#0a1a30"/>
+</svg>

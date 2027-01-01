@@ -1,10 +1,106 @@
-<div class="shell">
-<header class="topbar"><div class="brand"><span class="brand-mark">D</span><div><strong>Dallas Job Intelligence</strong><small>Lead software opportunities</small></div></div><div class="header-actions"><span class="status"><i></i> API connected</span><button class="run-button" (click)="runSearch()" [disabled]="running()"><span *ngIf="!running()">↻ Run search</span><span *ngIf="running()">Searching…</span></button></div></header>
-<main><section class="hero"><div><p class="eyebrow">LIVE JOB MARKET</p><h1>Find your next<br><span>leadership role.</span></h1></div><div class="updated">Last updated<br><strong>{{ lastUpdated() | date:'MMM d, h:mm a' }}</strong></div></section>
-<section class="metrics"><article><span>Opportunities</span><strong>{{ jobs().length }}</strong><small>active listings</small></article><article><span>Employers</span><strong>{{ employers() }}</strong><small>organizations</small></article><article><span>Search area</span><strong>Dallas</strong><small>Texas metro</small></article></section>
-<section class="toolbar"><label class="search"><span>⌕</span><input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search title, employer, location…"></label><div class="search-controls"><label for="searchOption">Search job role</label><select id="searchOption" [ngModel]="searchOption()" (ngModelChange)="searchOption.set($event)"><option>Lead Software Engineer</option><option>Software engineer in CIAM or IAM</option></select><input class="custom-search" type="text" [ngModel]="customSearch()" (ngModelChange)="customSearch.set($event)" placeholder="Optional custom search"><select class="record-count" [ngModel]="maxResults()" (ngModelChange)="maxResults.set($event)"><option [ngValue]="10">10 records</option><option [ngValue]="20">20 records</option><option [ngValue]="30">30 records</option><option [ngValue]="50">50 records</option></select></div><span class="result-count">{{ filteredJobs().length }} results</span></section>
-<div *ngIf="error()" class="alert">{{ error() }}</div><div *ngIf="loading()" class="loading">Loading opportunities…</div><div *ngIf="running()" class="loading">Searching; results appear as they are ready…</div>
-<section class="grid" *ngIf="!loading()"><article class="job-card" *ngFor="let job of filteredJobs(); trackBy: trackJob"><button class="card-main" (click)="selectJob(job)"><div class="card-heading"><div class="company-logo">{{ (getSummary(job).employer || job.title).charAt(0) }}</div><div><p>{{ getSummary(job).employer || 'Employer not stated' }}</p><h2>{{ job.title }}</h2></div></div><div class="chips"><span *ngIf="isPopularEmployer(job)" class="priority-chip">★ Popular employer</span><span>📍 {{ getSummary(job).location || 'Location not stated' }}</span><span *ngIf="getSummary(job).compensation && getSummary(job).compensation !== 'Not stated'">$ {{ getSummary(job).compensation }}</span></div><div class="preview"><strong>Top requirements</strong><p>{{ requirements(job)[0] || 'Requirements not stated' }}</p></div></button><footer><span>{{ job.createdAt | date:'MMM d, y' }}</span><button (click)="openListing(job)">View listing ↗</button></footer></article></section>
-<section class="empty" *ngIf="!loading() && !running() && filteredJobs().length === 0"><div>⌕</div><h2>No matching opportunities</h2><p>Try another search or run a fresh search.</p></section></main>
-<aside class="drawer" [class.open]="selectedJob()"><ng-container *ngIf="selectedJob() as job"><header><button class="icon-button" (click)="closeDetails()">×</button><span>JOB DETAILS</span></header><div class="drawer-body"><div class="detail-employer"><span class="company-logo large">{{ (getSummary(job).employer || job.title).charAt(0) }}</span><div><p>{{ getSummary(job).employer || 'Employer not stated' }}</p><h2>{{ job.title }}</h2></div></div><div class="detail-facts"><span>📍 {{ getSummary(job).location || 'Location not stated' }}</span><span>◷ {{ job.createdAt | date:'MMM d, y' }}</span></div><div class="compensation"><span>Compensation</span><strong>{{ getSummary(job).compensation || 'Not stated' }}</strong></div><section><h3>Requirements</h3><ul><li *ngFor="let item of requirements(job)">{{ item }}</li></ul></section><section><h3>Responsibilities</h3><ul><li *ngFor="let item of responsibilities(job)">{{ item }}</li></ul></section><section><h3>Benefits</h3><ul><li *ngFor="let item of benefits(job)">{{ item }}</li></ul></section><button class="listing-button" (click)="openListing(job)">Open LinkedIn listing ↗</button></div></ng-container></aside>
-</div>
+<header class="topbar">
+  <div class="brand">
+    <img src="images/logo.svg" alt="" width="40" height="40">
+    <div><strong>Dallas Job Intelligence</strong><small>Software leadership openings</small></div>
+  </div>
+  <span class="status" [class.offline]="!connected()"><i></i>{{ connected() ? 'Connected' : 'Offline' }}</span>
+</header>
+
+<section class="hero">
+  <div class="hero-text">
+    <h1>Find your next leadership role in Dallas-Fort Worth Metropolitan Area</h1>
+    <p>Lead and senior software openings across the metro, summarized so you can compare them quickly.</p>
+  </div>
+</section>
+
+<main>
+  <form class="search-panel" (ngSubmit)="runSearch()">
+    <label class="field">Job role
+      <select name="role" [ngModel]="searchOption()" (ngModelChange)="searchOption.set($event)">
+        <option>Lead Software Engineer</option>
+        <option>Software engineer in CIAM or IAM</option>
+      </select>
+    </label>
+    <label class="field">Or search for something else
+      <input name="custom" type="text" [ngModel]="customSearch()" (ngModelChange)="customSearch.set($event)" placeholder="e.g. Engineering Manager">
+    </label>
+    <label class="field small">Results
+      <select name="count" [ngModel]="maxResults()" (ngModelChange)="maxResults.set($event)">
+        <option [ngValue]="10">10</option><option [ngValue]="20">20</option>
+        <option [ngValue]="30">30</option><option [ngValue]="50">50</option>
+      </select>
+    </label>
+    <button class="primary" type="submit" [disabled]="running()">
+      <svg class="icon"><use href="images/icons.svg#search"/></svg>{{ running() ? 'Searching…' : 'Run search' }}
+    </button>
+  </form>
+
+  <section class="metrics" aria-label="Summary">
+    <article><span class="metric-icon"><svg class="icon"><use href="images/icons.svg#briefcase"/></svg></span><div><strong>{{ jobs().length }}</strong><small>Open roles</small></div></article>
+    <article><span class="metric-icon"><svg class="icon"><use href="images/icons.svg#building"/></svg></span><div><strong>{{ employers() }}</strong><small>Employers hiring</small></div></article>
+    <article><span class="metric-icon"><svg class="icon"><use href="images/icons.svg#pay"/></svg></span><div><strong>{{ withPay() }}</strong><small>Roles with pay listed</small></div></article>
+  </section>
+
+  <div class="results-head">
+    <div>
+      <h2>Opportunities</h2>
+      <p>{{ filteredJobs().length }} {{ filteredJobs().length === 1 ? 'result' : 'results' }}, updated {{ lastUpdated() | date:'MMM d, h:mm a' }}</p>
+    </div>
+    <label class="filter"><svg class="icon"><use href="images/icons.svg#search"/></svg>
+      <input type="search" aria-label="Filter results" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Filter by title, employer or location">
+    </label>
+  </div>
+
+  <div *ngIf="error()" class="alert" role="alert"><svg class="icon"><use href="images/icons.svg#alert"/></svg>{{ error() }}</div>
+  <div *ngIf="running()" class="progress" role="status"><span>Searching. New results appear as they are ready.</span><i></i></div>
+
+  <section class="grid" *ngIf="(loading() || running()) && jobs().length === 0" aria-hidden="true">
+    <div class="skeleton" *ngFor="let n of [1, 2, 3, 4, 5, 6]"><i></i><b></b><b></b><b></b></div>
+  </section>
+
+  <section class="grid" *ngIf="!loading()">
+    <article class="job-card" *ngFor="let job of filteredJobs(); trackBy: trackJob">
+      <div class="card-heading">
+        <span class="avatar" [attr.data-tone]="tone(job)" aria-hidden="true">{{ (employerName(job) || job.title).charAt(0) }}</span>
+        <div><p>{{ employerName(job) || 'Employer not stated' }}</p>
+          <h3><button type="button" (click)="selectJob(job)">{{ job.title }}</button></h3></div>
+      </div>
+      <ul class="facts">
+        <li><svg class="icon"><use href="images/icons.svg#pin"/></svg>{{ getSummary(job).location || 'Location not stated' }}</li>
+        <li *ngIf="compensation(job) as pay" class="pay"><svg class="icon"><use href="images/icons.svg#pay"/></svg><span>{{ pay }}</span></li>
+        <li *ngIf="isPopularEmployer(job)" class="popular"><svg class="icon"><use href="images/icons.svg#star"/></svg>Popular employer</li>
+      </ul>
+      <p class="preview">{{ requirements(job)[0] || 'Requirements not stated' }}</p>
+      <footer><span>Added {{ job.createdAt | date:'MMM d' }}</span>
+        <a [href]="job.sourceUrl" target="_blank" rel="noopener noreferrer">View listing<svg class="icon"><use href="images/icons.svg#external"/></svg></a></footer>
+    </article>
+  </section>
+
+  <section class="empty" *ngIf="!loading() && !running() && filteredJobs().length === 0">
+    <img src="images/no-results.svg" alt="" width="256" height="160">
+    <h2>{{ search() && jobs().length ? 'No results match your filter' : 'No opportunities yet' }}</h2>
+    <p>{{ search() && jobs().length ? 'Try a different title, employer or location.' : 'Choose a role above and run a search.' }}</p>
+  </section>
+  <p class="note">Summaries are generated by AI and can be wrong. Check the original listing before you apply.</p>
+</main>
+
+<ng-container *ngIf="selectedJob() as job">
+  <div class="backdrop" (click)="closeDetails()"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="job-title">
+    <div class="drawer-banner"><button #closeButton type="button" aria-label="Close details" (click)="closeDetails()"><svg class="icon"><use href="images/icons.svg#close"/></svg></button></div>
+    <div class="drawer-body">
+      <span class="avatar large" [attr.data-tone]="tone(job)" aria-hidden="true">{{ (employerName(job) || job.title).charAt(0) }}</span>
+      <p class="employer">{{ employerName(job) || 'Employer not stated' }}</p>
+      <h2 id="job-title">{{ job.title }}</h2>
+      <ul class="facts">
+        <li><svg class="icon"><use href="images/icons.svg#pin"/></svg>{{ getSummary(job).location || 'Location not stated' }}</li>
+        <li><svg class="icon"><use href="images/icons.svg#calendar"/></svg>Added {{ job.createdAt | date:'MMM d, y' }}</li>
+        <li [class.pay]="compensation(job)"><svg class="icon"><use href="images/icons.svg#pay"/></svg><span>{{ compensation(job) || 'Pay not stated' }}</span></li>
+      </ul>
+      <section *ngIf="requirements(job).length"><h3>Requirements</h3><ul><li *ngFor="let item of requirements(job)">{{ item }}</li></ul></section>
+      <section *ngIf="responsibilities(job).length"><h3>Responsibilities</h3><ul><li *ngFor="let item of responsibilities(job)">{{ item }}</li></ul></section>
+      <section *ngIf="benefits(job).length"><h3>Benefits</h3><ul><li *ngFor="let item of benefits(job)">{{ item }}</li></ul></section>
+    </div>
+    <div class="drawer-action"><a class="primary" [href]="job.sourceUrl" target="_blank" rel="noopener noreferrer">Open LinkedIn listing<svg class="icon"><use href="images/icons.svg#external"/></svg></a></div>
+  </aside>
+</ng-container>
